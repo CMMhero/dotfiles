@@ -24,7 +24,7 @@ tui:
   tight: false
   imeSafeCursor: false
 extendedContext: false
-hideThinkingBlock: true
+hideThinkingBlock: false
 autolearn:
   enabled: false
 completion:

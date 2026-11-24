@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "1.0.4",
+  "lastChangelogVersion": "1.6.0",
   "theme": "dark",
   "packages": [
     "npm:pi-commandcode-provider",
@@ -16,5 +16,9 @@
     "commandcode/MiniMaxAI/MiniMax-M3",
     "commandcode/xiaomi/mimo-v2.5",
     "commandcode/deepseek/deepseek-v4.1-flash"
-  ]
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-commandcode-provider\",\"scope\":\"user\"}": "0.8.4",
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.47.0"
+  }
 }
