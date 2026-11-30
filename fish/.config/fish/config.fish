@@ -458,7 +458,7 @@ if command -q rg
 end
 
 # ----- vp-first: npm/npx mapped onto vite+ -----
-# vite+ owns node and the package managers, so the wrappers dispatch to `vp`
+# vite+ (`vp`, from mise) is the project tooling front end, so the wrappers dispatch to it
 # rather than shelling out to pnpm. The mapping is not a rename -- vp splits what
 # npm treats as one command with an argument:
 #   npm install          -> vp install

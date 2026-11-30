@@ -6,11 +6,11 @@ Modular dotfiles managed with **GNU Stow**, with `install.sh` / `uninstall.sh` f
 
 ## What's Included
 
-- **Shell (managed)**: Fish (`~/.config/fish`), installed as a **Homebrew formula**, not from apt — brew holds it at a fixed path (`/home/linuxbrew/.linuxbrew/bin/fish`) so upgrading it never breaks `chsh` or herdr's `default_shell`. Split in two: **`conf.d/env.fish`** runs on the startup of every fish process and holds PATH, tool activation and exported vars — mise, brew, vite+, pnpm, `$EDITOR`, the `FZF_*` defaults, `ATUIN_NOBIND`, `TEALDEER_CONFIG_DIR`; **`config.fish`** opens with `if not status is-interactive; exit 0` and holds everything that only matters at a prompt — starship, the zoxide/fzf/atuin bindings, abbreviations, aliases and the helper functions
+- **Shell (managed)**: Fish (`~/.config/fish`), installed through **mise** (`aqua:fish-shell/fish-shell`), not apt or brew — the `latest` path (`~/.local/share/mise/installs/aqua-fish-shell-fish-shell/latest/fish`) is stable across upgrades, so `chsh`, `/etc/shells` and herdr's `default_shell` keep pointing at it. Split in two: **`conf.d/env.fish`** runs on the startup of every fish process and holds PATH, tool activation and exported vars — mise, brew, pnpm, `$EDITOR`, the `FZF_*` defaults, `ATUIN_NOBIND`, `TEALDEER_CONFIG_DIR`; **`config.fish`** opens with `if not status is-interactive; exit 0` and holds everything that only matters at a prompt — starship, the zoxide/fzf/atuin bindings, abbreviations, aliases and the helper functions
   - **There is no `profile.fish`. fish 4 does not read one.** It existed in fish 3.x, and every other shell still has such a file, so writing one looks right and silently does nothing. Measured on the fish 4.9.3 this machine runs: `fish -c`, `fish -l -c` and `fish -l -i` under a pty all run `config.fish` only, and `__fish_config_files` does not list `profile.fish`. The 4.9 docs agree — the configuration-files section documents conf.d snippets and `config.fish` and points at `status is-login` instead
-  - The failure mode is not subtle. With the environment in a `profile.fish` that nothing reads, every fish lost mise, brew and vite+ from its PATH, so `brew` and even `fish` itself stopped resolving. WSL's interop re-imports a PATH that already contains the mise directories, which hides the breakage for mise-managed tools; brew's own `/home/linuxbrew/.linuxbrew/bin` is not in the Windows PATH, so brew was reachable *only* via the `brew shellenv` eval that had stopped running
+  - The failure mode is not subtle. With the environment in a `profile.fish` that nothing reads, every fish lost mise and brew from its PATH, so `brew` and even `fish` itself stopped resolving. WSL's interop re-imports a PATH that already contains the mise directories, which hides the breakage for mise-managed tools; brew's own `/home/linuxbrew/.linuxbrew/bin` is not in the Windows PATH, so brew was reachable *only* via the `brew shellenv` eval that had stopped running
   - `env.fish` is named so that conf.d's filename ordering puts it after `catppuccin.fish` (which sets `$FZF_CATPPUCCIN_OPTS` that it reads) and before `key-bindings.fish`. A numeric prefix would move it first and silently empty `FZF_DEFAULT_OPTS`
-- **Package managers**: `apt` for the base system, **Homebrew / Linuxbrew** for `fish`, `mise` and `vite-plus`, `mise` for the rest, and **vite+** for Node.js + npm/pnpm/yarn/bun
+- **Package managers**: `apt` for the base system, **Homebrew / Linuxbrew** for `mise` only, and `mise` for everything else — `fish`, Node.js and pnpm included
 - **CLI Tools (via `mise`)**: `atuin`, `bat`, `btop`, `chafa`, `delta`, `eza`, `fastfetch`, `fd`, `fzf`, `gh`, `go`, `herdr`, `hunk`, `jq`, `lazygit`, `neovim`, `pi`, `ripgrep`, `rust`, `starship`, `superfile`, `tealdeer`, `ttt`, `uv`, `zoxide` — plus `llmfit`, `models` and `oh-my-pi`. `node`, `pnpm` and `vite+` are **not** here; see below
 - **Python**: `uv` (via `mise`)
 - **Terminal Workspace & Emulators**:
@@ -22,10 +22,7 @@ Modular dotfiles managed with **GNU Stow**, with `install.sh` / `uninstall.sh` f
 - **Editor**: `fresh-editor` (`~/.config/fresh`) with the Catppuccin theme package, the `color-highlighter` plugin, a `dotfiles-fresh-language` grammar, vi mode enabled at startup, and a **"Toggle vi mode"** command in the palette (Ctrl+P)
   - **`ttt`** ([eugenioenko/ttt](https://github.com/eugenioenko/ttt)) is the second one, from `mise` — no config managed, and it is not `$EDITOR`. It ships **bare per-OS binaries**, not archives, so the mise entry is `github:eugenioenko/ttt` with `rename_exe = "ttt"`: the asset is `ttt-linux-amd64`, and without the rename the tool would install under that name and never answer to `ttt`. The `ubi:` backend also handles it, but ubi is deprecated (removed in mise 2027.1). Upstream's `install.sh` is not used — it drops a second copy in `~/.local/bin`, which mise's shims shadow but which is still the binary you get when mise is not active
 - **mise config (managed)**: [`mise/.config/mise/config.toml`](mise/.config/mise/config.toml) is stowed to `~/.config/mise/config.toml` and is the single source of truth for what gets installed — `install.sh` runs a bare `mise install` and declares no tool list of its own. Everything is pinned to `latest`. Add a tool by adding a line here and re-running; note that removing a line does **not** uninstall the tool (see below)
-- **Node.js & Package Managers**: owned by **vite+**, *not* mise. `mise/config.toml` declares neither `node` nor `pnpm`. vite+'s stowed config sets `nodeShimMode` and all four `packageManagerShimModes` (`npm`, `pnpm`, `yarn`, `bun`) to `managed` — the only other valid value is `system_first`, which is what it used to be set to. `vp env current` should report `Mode managed` for both
-  - This needs vite+'s **global CLI**, which is a Homebrew formula here. It is not interchangeable with the `npm:vite-plus` mise tool: that one is the project-local package and has no `vp env` subcommand at all, so a mise-installed vite-plus cannot manage a runtime. The global CLI is a superset, adding `env`, `node`, `dlx` and package management. install.sh also removes `npm:vite-plus` from mise so its stale `vp` shim cannot shadow brew's
-  - fish sources vite+'s own generated `~/.config/vite-plus/env.fish`, which prepends the shim dir so `node` resolves through vite+ and wraps `vp` for `vp env use`. That file is machine state, not stowed
-  - `VP_HOME` (`~/.local/share/vite-plus`, holding the downloaded runtimes, shims and generated env files) is **not** managed
+- **Node.js & Package Managers**: plain **mise** tools. `mise/config.toml` declares `node` (lts) and `pnpm`. The `viteplus` mise tool is vite+'s project-local CLI (`vp create/dev/build/check/test`); it has no `vp env` and uses the `node` on PATH. vite+'s global CLI is not used, so there is no vite+ shim directory or managed-mode config
 - **Theme**: Catppuccin Macchiato is the source of truth (defined once in `wezterm/.wezterm.lua`). `bat` uses it directly (`bat/.config/bat/config`), `fzf` gets an equivalent palette via `fish/.config/fish/conf.d/catppuccin.fish`, and `omp` uses its built-in `dark-catppuccin` — that one is **Mocha**-flavoured, since omp ships no Macchiato and `grep -c macchiato` over its dist returns 0.
 - **AI Coding Agents**:
   - `omp` (via `mise` as `github:can1357/oh-my-pi`) — **narrowly** stowed: only `~/.omp/agent/config.yml`, `~/.omp/agent/AGENTS.md`, `~/.omp/plugins/package.json` and `~/.omp/agent/extensions/opencode-zen-fix.ts`. Everything else in `~/.omp` (sessions, run, logs, cache, `stats.db`, `install-id`, plugin `node_modules`) stays per-machine.
@@ -91,7 +88,7 @@ The script will, in order:
    come first.
 2. Clone the repository (or pull, if it already exists).
 3. Install **Homebrew (Linuxbrew)** if it is missing, then install any missing
-   `fish` / `mise` / `vite-plus` formulas. `mise` is deliberately no
+   `mise` formula. `mise` is deliberately no
    longer bootstrapped with `curl https://mise.run | sh` — that dropped a second
    `mise` into `~/.local/bin` that could shadow or be shadowed by brew's copy
    depending on PATH order, and `uninstall.sh` then had to delete it by hand. One
@@ -110,10 +107,7 @@ The script will, in order:
    its own mise step *before* the pull, `mise install` is the only thing that can pick
    up a tool upstream had just added — `mise upgrade` only moves versions that already
    exist.
-5. Hand Node.js and the package managers to vite+: `vp env setup --refresh` creates the
-   `node`/`npm`/`pnpm`/`yarn`/`bun` shims, and `vp env on` records managed mode. Both
-   are required — without the first there is no `node` or `pnpm` at all now that mise
-   no longer supplies them, and vite+ only records managed mode once it is asked.
+5. Report `node` and `pnpm`, which mise installed in step 4, and clear leftover dangling shims from the old vite+-managed setup.
 
 **Deleting a line from the config does not uninstall anything.** `mise install` only
 adds, and the old shim keeps working — after removing the `fzf` entry, `fzf --version`
@@ -171,7 +165,7 @@ From within `~/dotfiles`:
 
 ```bash
 # Stow all managed packages to $HOME (fresh / superfile / omp / wezterm excluded)
-stow -v -R -t ~ fish git mise starship atuin bat btop fastfetch glow herdr hunk lazygit navi tealdeer television vite-plus
+stow -v -R -t ~ fish git mise starship atuin bat btop fastfetch glow herdr hunk lazygit navi tealdeer television
 
 # Stow a specific package (e.g., herdr)
 stow -v -R -t ~ herdr

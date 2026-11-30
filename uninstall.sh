@@ -100,7 +100,6 @@ STOW_PACKAGES=(
   navi
   tealdeer
   television
-  vite-plus
 )
 
 # There is deliberately no tool list here. install.sh gets its tool list from

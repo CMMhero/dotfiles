@@ -22,12 +22,11 @@
 #   apt    git, stow -- installed before the clone, since this script may run
 #          on a bare box where neither exists yet. Skipped entirely when both
 #          are already present.
-#   brew   Homebrew / Linuxbrew, installed if absent. Supplies fish (the login
-#          shell) and mise itself, both at stable prefixes. Only missing
-#          formulas are installed.
+#   brew   Homebrew / Linuxbrew, installed if absent. Supplies mise itself at a
+#          stable prefix. Only missing formulas are installed.
 #   mise   every other tool, installed via the aqua / github / npm / core
-#          backends. mise supplies everything except the apt base set, fish and
-#          mise.
+#          backends -- including fish (the login shell), node and pnpm.
+#          mise supplies everything except the apt base set and mise itself.
 #
 # Deploy order: apt, then clone, then brew, then mise, then configs.
 #
@@ -51,7 +50,7 @@
 # Configs go out through GNU Stow. superfile, omp and pi are additionally linked
 # file-by-file (fresh is linked both ways), because stow would link those app
 # directories whole and anything the tools write there would land in the repo.
-# fish -- from Homebrew -- becomes the default login shell.
+# fish -- from mise -- becomes the default login shell.
 # ==============================================================================
 
 set -euo pipefail
@@ -176,7 +175,7 @@ if [ "$APT_DONE" -eq 0 ] && [ "$SKIP_PACKAGES" -eq 0 ]; then
   #   git              this repository, and the git config being deployed
   #   stow             the deployment mechanism itself
   #
-  # Not in this set: fish and mise (both come from Homebrew below), and
+  # Not in this set: mise (comes from Homebrew below), fish (comes from mise), and
   # ca-certificates/curl (Homebrew brings its own TLS trust and a curl, and on a
   # box that somehow has neither, brew's own installer fetches with its embedded
   # curl, so neither is a hard prerequisite here).
@@ -314,13 +313,13 @@ handoff_to_fish() {
   fi
   exec "$FISH_EXEC_BIN" -l < /dev/null
 }
-# fish comes from Homebrew, and --config-only skips the brew shellenv above, so
-# `command -v fish` can miss on a PATH that never loaded brew. Fall back to the
-# brew prefixes directly. A login shell pointed at some other machine's removed
+# fish comes from mise, and --config-only may run on a PATH that never loaded
+# mise's shims, so `command -v fish` can miss. Fall back to the mise install
+# path (first), then the legacy brew prefixes. A login shell pointed at some other machine's removed
 # path is the classic lockout, so /usr/bin/fish (where apt used to put it) stays
 # as a last resort.
 FISH_EXEC_BIN="$(command -v fish 2>/dev/null || true)"
-for fish_candidate in /home/linuxbrew/.linuxbrew/bin/fish "$HOME/.linuxbrew/bin/fish" /usr/bin/fish; do
+for fish_candidate in "$HOME/.local/share/mise/installs/aqua-fish-shell-fish-shell/latest/fish" /home/linuxbrew/.linuxbrew/bin/fish "$HOME/.linuxbrew/bin/fish" /usr/bin/fish; do
   if [ -n "$FISH_EXEC_BIN" ]; then break; fi
   if [ -x "$fish_candidate" ]; then FISH_EXEC_BIN="$fish_candidate"; fi
 done
@@ -439,25 +438,15 @@ log_ok "Homebrew is available at: $(which brew)"
 # ------------------------------------------------------------------------------
 # Homebrew CLI Packages Installation
 # ------------------------------------------------------------------------------
-# Three formulas, and the reason each is here differs.
-#   fish      the login shell -- a moving path would break chsh and herdr's
-#             default_shell the first time it is upgraded.
-#   mise      installs every tool below. Sourcing its own activation from a
-#             fixed prefix is more predictable than a version-managed copy that
-#             would itself need activating before it could activate anything else.
-#   vite-plus the GLOBAL CLI, which owns Node.js and the package managers (see
-#             the vite+ section). This is not interchangeable with the
-#             `npm:vite-plus` mise tool: that one is the project-local package
-#             and has no `vp env` subcommand at all -- "The `env` command is only
-#             available in the global `vp` CLI" -- so a mise-installed vite-plus
-#             cannot manage a runtime at all. The global CLI is also a superset
-#             of the local one, adding env/node/dlx and package management.
+# One formula. mise installs every tool below, and a copy at a fixed prefix is
+# more predictable than a version-managed one that would itself need activating
+# before it could activate anything else.
 #
-# Everything else comes from mise.
+# Everything else comes from mise: fish (the login shell), node, pnpm and the
+# project-local vite+ CLI (`vp`) included. vite+'s *global* CLI is not used, so
+# there is no `vp env` and no vite+ shim directory; node is a plain mise tool.
 BREW_PACKAGES=(
-  fish
   mise
-  vite-plus
 )
 
 # Split into missing vs present. `brew install` already skips installed
@@ -551,7 +540,7 @@ fi  # end package downloading -- everything above fetches or upgrades packages,
     # the pull, so nothing else picked it up either.
 
 if [ "$SKIP_PACKAGES" -eq 1 ]; then
-  log_info "--config-only: skipped apt, the brew formulas, and the legacy aqua opencode / vite-plus mise cleanup."
+  log_info "--config-only: skipped apt, the brew formulas, and the legacy aqua opencode mise cleanup."
   log_info "mise's tools still install from the config, and every config is still deployed."
 fi
 
@@ -627,8 +616,8 @@ fi
 # and that caveat concerns tools *missing* from the config. Every tool here IS
 # declared, so each ends up installed and registered, which is what makes the
 # shims resolve. Backends are whatever the config says: aqua for most tools,
-# github for repos with no aqua entry, npm for vite+, and the built-in registry
-# for go/node/pnpm/rust.
+# github for repos with no aqua entry, npm for cline/t3/command-code, and the
+# built-in registry for go/node/rust.
 #
 # The config is deployed FIRST, before mise runs. That ordering is load-bearing:
 # bare `mise install` reads ~/.config/mise/config.toml, and on a first install
@@ -703,82 +692,43 @@ mkdir -p "$MISE_SHIMS"
 export PATH="$MISE_SHIMS:$PATH"
 
 # ------------------------------------------------------------------------------
-# 5. vite+ owns Node.js and the package managers
+# 5. Node.js and the package managers come from mise
 # ------------------------------------------------------------------------------
-# mise deliberately does NOT install node or pnpm (they are absent from
-# mise/config.toml). vite-plus' global CLI owns them, and its stowed
-# config.json sets nodeShimMode and all four packageManagerShimModes to
-# "managed" -- the only other valid value being "system_first", which is what
-# this used to be set to.
+# node (lts) and pnpm are declared in mise/config.toml like every other tool, so
+# `mise install` above already provided them. The `viteplus` mise tool is the
+# project-local vite+ CLI: it gives `vp create/dev/build/check/test`, but has no
+# `vp env`, so it neither owns nor needs a runtime of its own. It just uses the
+# node on PATH.
 #
-# Two steps, both needed, and neither is optional:
-#   vp env setup  creates the node/npm/pnpm/yarn/bun shims in VP_HOME/bin. Until
-#                 it runs there is no `node` or `pnpm` on PATH at all, because
-#                 mise no longer supplies them.
-#   vp env on     records managed mode. vite+'s own docs say managed mode is
-#                 "on by default" but that "fresh installers record managed mode
-#                 ... after the user enables environment management" -- so a
-#                 scripted install has to ask for it explicitly.
-#
-# VP_HOME is vite+'s own directory and is deliberately NOT stowed: it holds the
-# downloaded runtimes, the shims, and generated env files. Only the small
-# config.json in vite-plus/ is managed.
-VP_HOME_DIR="${VP_HOME:-$HOME/.local/share/vite-plus}"
-VP_BIN="$VP_HOME_DIR/bin"
+# Nothing to set up here beyond reporting what resolved. Put the mise shims on
+# PATH first so the versions below (and pnpm config in section 6) resolve even
+# under --config-only, where the earlier PATH work was skipped.
+export PATH="$MISE_SHIMS:$PATH"
 
-if command -v vp >/dev/null 2>&1; then
-  log_step "Setting up vite+ as the Node.js and package-manager owner..."
-  # --refresh so a re-run repairs shims that were deleted or replaced. Non-
-  # interactive: this must not block on a prompt under `curl ... | bash`.
-  if NONINTERACTIVE=1 vp env setup --refresh >/dev/null 2>&1; then
-    log_ok "vite+ shims ready in $VP_BIN"
-  else
-    log_warn "vp env setup failed; node/pnpm may be missing. Retry with:"
-    log_warn "  vp env setup --refresh"
-  fi
-
-  if NONINTERACTIVE=1 vp env on >/dev/null 2>&1; then
-    log_ok "vite+ managed mode enabled for node and package managers."
-  else
-    log_warn "vp env on failed; vite+ will keep preferring system tools."
-    log_warn "  Retry with: vp env on"
-  fi
-
-  # Put the shim dir first for the rest of this script. Without it `pnpm` below
-  # and in the omp section would not resolve, since mise no longer provides it.
-  [ -d "$VP_BIN" ] && export PATH="$VP_BIN:$PATH"
-
-  # Drop vite-plus from mise if an older install tracked it there.
-  #
-  # Same reason as the opencode cleanup above: brew/bin sits ahead of the mise
-  # shims, so brew's vp wins today, but the stale `vp` shim would silently take
-  # over if the formula were ever uninstalled -- resurrecting the project-local
-  # 1.0.0, which has no `vp env` at all and so cannot manage Node.
-  if command -v mise >/dev/null 2>&1 \
-     && mise ls --installed 2>/dev/null | grep -q '^npm:vite-plus'; then
-    log_info "Removing vite-plus from mise (now a Homebrew formula)..."
-    mise unuse --global npm:vite-plus >/dev/null 2>&1 || true
-    if mise uninstall npm:vite-plus >/dev/null 2>&1; then
-      log_ok "mise no longer tracks vite-plus."
-    elif mise ls --installed 2>/dev/null | grep -q '^npm:vite-plus'; then
-      log_warn "mise still holds a vite-plus install; finish with:"
-      log_warn "  mise unuse --global npm:vite-plus"
-    else
-      log_ok "mise no longer tracks vite-plus."
-    fi
-  fi
-
-  log_ok "node via vite+: $(node --version 2>/dev/null || echo 'not yet installed')"
-  log_ok "pnpm via vite+: $(pnpm --version 2>/dev/null || echo 'not yet installed')"
-else
-  log_warn "vite+ is not on PATH; node and pnpm will be missing."
-  log_warn "mise no longer installs them. Retry with: brew install vite-plus"
+# Drop leftovers from the old setup, where Homebrew's global vite-plus owned
+# node: its shim dir holds symlinks into a brew prefix that may no longer exist,
+# and a dangling `node` there is skipped by PATH lookup but is confusing.
+VP_BIN="${VP_HOME:-$HOME/.local/share/vite-plus}/bin"
+if [ -d "$VP_BIN" ]; then
+  find "$VP_BIN" -xtype l -delete 2>/dev/null || true
 fi
+
+# Drop the old `npm:vite-plus` mise registration if an older install tracked it;
+# `viteplus` (the registry name) replaced it.
+if command -v mise >/dev/null 2>&1 \
+   && mise ls --installed 2>/dev/null | grep -q '^npm:vite-plus'; then
+  log_info "Removing npm:vite-plus from mise (the registry 'viteplus' tool replaced it)..."
+  mise unuse --global npm:vite-plus >/dev/null 2>&1 || true
+  mise uninstall npm:vite-plus >/dev/null 2>&1 || true
+fi
+
+log_ok "node via mise: $(node --version 2>/dev/null || echo 'not yet installed')"
+log_ok "pnpm via mise: $(pnpm --version 2>/dev/null || echo 'not yet installed')"
 
 # ------------------------------------------------------------------------------
 # 6. pnpm configuration
 # ------------------------------------------------------------------------------
-# pnpm itself now comes from vite+; this only points its global package output
+# pnpm itself comes from mise; this only points its global package output
 # at ~/.local/bin so `omp` lands on a path fish already has.
 export PNPM_HOME="$HOME/.local/share/pnpm"
 mkdir -p "$HOME/.local/bin" "$PNPM_HOME"
@@ -924,7 +874,6 @@ STOW_PACKAGES=(
   television
   ttt
   usage
-  vite-plus
 )
 
 # Packages linked file-by-file instead of stowed. These are NOT in
@@ -1444,7 +1393,7 @@ fi
 # ------------------------------------------------------------------------------
 # 12. Default Shell Setup (Fish)
 # ------------------------------------------------------------------------------
-FISH_BIN="$(which fish 2>/dev/null || echo "/home/linuxbrew/.linuxbrew/bin/fish")"
+FISH_BIN="$(which fish 2>/dev/null || echo "$HOME/.local/share/mise/installs/aqua-fish-shell-fish-shell/latest/fish")"
 if [ -x "$FISH_BIN" ]; then
   if ! grep -q "^$FISH_BIN$" /etc/shells; then
     log_info "Adding $FISH_BIN to /etc/shells..."
@@ -1620,8 +1569,8 @@ echo ""
 log_step "Machine Bootstrap & Config Sync Complete!"
 echo ""
 echo "Active environment features:"
-echo "  - Package sources: apt (base system) + Homebrew (fish, mise, opencode, vite-plus);"
-echo "      mise for the rest; vite+ owns node and the package managers"
+echo "  - Package sources: apt (base system) + Homebrew (mise only);"
+echo "      mise for the rest, node and pnpm included"
 echo "  - mise prefix: ${MISE_SHIMS:-$HOME/.local/share/mise/shims}"
 if [ "$MISE_CONFIG_OK" -eq 1 ]; then
 echo "  - Tools via mise ($MISE_TOOL_COUNT, from mise/config.toml):"
@@ -1643,16 +1592,16 @@ printf '%s\n' "$MISE_TOOL_NAMES" | fold -s -w 76 | sed 's/^/      /'
 else
 echo "  - Tools via mise: NONE -- mise/config.toml is missing or empty (see above)"
 fi
-echo "  - Node.js + package managers: vite+ (managed) -- node $(node --version 2>/dev/null || echo '?'),"
-echo "      pnpm $(pnpm --version 2>/dev/null || echo '?'), bun/npm/yarn shims via $VP_BIN"
+echo "  - Node.js + package managers: mise -- node $(node --version 2>/dev/null || echo '?'),"
+echo "      pnpm $(pnpm --version 2>/dev/null || echo '?')"
 echo "  - Python manager: uv (pip/venv/run/build)"
 echo "  - Terminal multiplexer: herdr (with custom keybinds & Catppuccin theme)"
 echo "  - Terminal emulator config: wezterm (.wezterm.lua, Windows-only; in repo, not stowed on Linux)"
 echo "  - Editor: ttt (settings.json from the live config, \$EDITOR=ttt --new-window); fresh (catppuccin, vi-mode) is the fallback"
-echo "  - AI Agents: opencode (Homebrew), pi + oh-my-pi (omp) via mise"
+echo "  - AI Agents: opencode, pi + oh-my-pi (omp) via mise"
 echo "  - Agent extensions: pi packages from ~/.pi/agent/settings.json, omp plugins from ~/.omp/plugins/package.json"
 echo "  - Skills: ~/skills store (git) symlinked into every harness; install with 'skills add <pkg>'"
-echo "  - Shell: fish (Homebrew formula) with custom aliases, abbreviations, and starship prompt"
+echo "  - Shell: fish (mise) with custom aliases, abbreviations, and starship prompt"
 echo "  - Configs: ${#STOW_PACKAGES[@]} stow packages, plus fresh/superfile walked and omp linked file-by-file"
 echo ""
 fi
@@ -1682,7 +1631,7 @@ fi
 # -L is required, not a nicety. Every deployed config is a stow symlink, so a
 # plain `-type f` matches none of them: on a correctly stowed machine this check
 # used to validate only whatever real .fish file happened to sit in conf.d/
-# (vite-plus.fish) and report "fish config syntax ok." while config.fish itself
+# (a stray .fish) and report "fish config syntax ok." while config.fish itself
 # went unchecked -- the one file most likely to break.
 if command -v fish >/dev/null 2>&1; then
   FISH_ERR_FILE="$(mktemp)"

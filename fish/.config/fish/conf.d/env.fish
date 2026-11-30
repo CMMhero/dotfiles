@@ -129,33 +129,8 @@ else
     set -gx VISUAL nano
 end
 
-# ---------- vite+ (Node.js + package managers) ----------
-# vite+ owns node, npm, pnpm, yarn and bun; mise installs none of them. Source
-# vite+'s own fish integration, which prepends its shim dir so `node` resolves
-# through it, and wraps the `vp` function so `vp env use` can export
-# VP_NODE_VERSION into this session.
-#
-# Sourced here explicitly rather than left to vite+'s own
-# ~/.config/fish/conf.d/vite-plus.fish, which it writes on first setup. That hook
-# is written once and `vp env setup --refresh` does NOT rewrite it -- it kept a
-# stale path after a VP_HOME change and had to be deleted by hand, which broke
-# every fish start until it was regenerated. Reading env.fish directly means the
-# path is always whatever vite+ currently has.
-#
-# The file is generated into ~/.config/vite-plus, so it is machine state, not a
-# stowed config -- hence the guard. Guarding also means a machine where the setup
-# has not run yet starts normally rather than erroring on a missing file.
-if test -r "$HOME/.config/vite-plus/env.fish"
-    source "$HOME/.config/vite-plus/env.fish"
-else if test -d "$HOME/.local/share/vite-plus/bin"
-    # No env.fish, but the shims exist: do the PATH half by hand so node/pnpm
-    # still resolve. The `vp env use` wrapper is simply unavailable.
-    fish_add_path "$HOME/.local/share/vite-plus/bin"
-    fish_add_path -a "$HOME/.local/share/vite-plus/fallback-bin"
-end
-
 # ---------- pnpm ----------
-# pnpm itself comes from vite+ now. PNPM_HOME stays so global packages such as
+# pnpm itself comes from mise. PNPM_HOME stays so global packages such as
 # omp land on a path that is already here.
 set -gx PNPM_HOME "$HOME/.local/share/pnpm"
 test -d "$PNPM_HOME"; and fish_add_path "$PNPM_HOME"
