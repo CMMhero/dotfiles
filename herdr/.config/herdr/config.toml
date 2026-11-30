@@ -36,7 +36,7 @@ name = "catppuccin"
 auto_switch = false
 
 [terminal]
-default_shell = "/home/linuxbrew/.linuxbrew/bin/fish"
+default_shell = "/home/ubuntu/.local/share/mise/installs/aqua-fish-shell-fish-shell/latest/fish"
 
 [remote]
 manage_ssh_config = true
