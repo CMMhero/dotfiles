@@ -1,0 +1,9 @@
+[Unit]
+Description=Retry queued file delivery
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target

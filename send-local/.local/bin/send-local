@@ -1,0 +1,160 @@
+#!/usr/bin/python3 -I
+"""Push files from this server to the first online PC. Outward only.
+
+send-local FILE...   queue the files, then try to deliver
+send-local --flush   deliver whatever is queued
+send-local --list    show the queue
+
+Images and videos land in Pictures/<dev host>/<project>, everything else in
+Downloads/<dev host>/<project>. Queued files stay until the PC's copy is verified.
+"""
+
+import base64
+import fcntl
+import hashlib
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+HOSTS = ["cmm-pc", "it-ai"]  # ssh aliases, in order of preference
+ROOT = Path.home() / ".local/share/send-local"
+QUEUE = ROOT / "queue"
+MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".avif", ".heic", ".mp4", ".webm", ".mov"}
+SOURCE = socket.gethostname()
+SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new"]
+
+
+def safe(name):
+    """Make a name valid on Windows."""
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).rstrip(". ") or "file"
+
+
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def project():
+    """Repository name, the same for every worktree of it."""
+    r = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True
+    )
+    if r.returncode:
+        return "misc"
+    common = Path(r.stdout.strip())
+    return safe(common.parent.name if common.name == ".git" else common.stem)
+
+
+def enqueue(files):
+    name = project()
+    for arg in files:
+        src = Path(arg)
+        if not src.is_file():
+            sys.exit(f"send-local: not a file: {arg}")
+        kind = "Pictures" if src.suffix.lower() in MEDIA else "Downloads"
+        # The content hash keeps re-sends idempotent and different versions apart.
+        dest = QUEUE / kind / name / safe(f"{src.stem}-{sha256(src)[:8]}{src.suffix}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(f".{dest.name}.tmp")
+        shutil.copyfile(src, tmp)
+        tmp.replace(dest)
+        print(f"queued {kind}/{SOURCE}/{name}/{dest.name}")
+
+
+def queued():
+    return sorted(p for p in QUEUE.rglob("*") if p.is_file() and not p.name.startswith("."))
+
+
+def powershell(host, script):
+    script = "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + script
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
+    r = subprocess.run(
+        ["ssh", *SSH, host, f"powershell -NoProfile -EncodedCommand {encoded}"],
+        capture_output=True, text=True, errors="replace", timeout=120,
+    )
+    if r.returncode:
+        raise RuntimeError(f"{host}: {r.stderr.strip().splitlines()[-1:] or r.returncode}")
+    return r.stdout.strip()
+
+
+def quote(value):
+    return "'" + value.replace("'", "''") + "'"
+
+
+def pick_host():
+    """First reachable PC and its real Pictures and Downloads folders."""
+    query = (
+        "[Environment]::GetFolderPath('MyPictures');"
+        "(New-Object -ComObject Shell.Application).Namespace('shell:Downloads').Self.Path"
+    )
+    for host in HOSTS:
+        try:
+            pictures, downloads = powershell(host, query).splitlines()[-2:]
+            return host, {"Pictures": pictures.strip(), "Downloads": downloads.strip()}
+        except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+            continue
+    return None, {}
+
+
+def deliver(host, folders, item):
+    kind, name = item.relative_to(QUEUE).parts[:2]
+    folder = f"{folders[kind]}\\{SOURCE}\\{name}"
+    final = f"{folder}\\{item.name}"
+    # Syncthing ignores files with this prefix, so a half-copied file never syncs.
+    partial = f"{folder}\\.syncthing.{item.name}.tmp"
+    powershell(host, f"New-Item -ItemType Directory -Force -Path {quote(folder)} | Out-Null")
+    subprocess.run(
+        ["scp", "-q", *SSH, str(item), f"{host}:{partial.replace(chr(92), '/')}"],
+        check=True, capture_output=True, timeout=1800,
+    )
+    remote = powershell(
+        host,
+        f"Move-Item -Force -LiteralPath {quote(partial)} -Destination {quote(final)};"
+        f"(Get-FileHash -LiteralPath {quote(final)} -Algorithm SHA256).Hash",
+    )
+    if remote.splitlines()[-1].lower() != sha256(item):
+        raise RuntimeError(f"{host}: checksum mismatch for {item.name}")
+    item.unlink()
+    print(f"sent to {host}: {final}")
+
+
+def flush():
+    with open(ROOT / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        items = queued()
+        if not items:
+            return 0
+        host, folders = pick_host()
+        if not host:
+            print(f"no PC online, {len(items)} file(s) stay queued")
+            return 0
+        failed = 0
+        for item in items:
+            try:
+                deliver(host, folders, item)
+            except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+                failed += 1
+                print(f"send-local: {item.name} stays queued: {e}", file=sys.stderr)
+        return 1 if failed else 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    QUEUE.mkdir(parents=True, exist_ok=True)
+    if argv[0] == "--list":
+        for item in queued():
+            print(item.relative_to(QUEUE))
+        return 0
+    if argv[0] != "--flush":
+        enqueue(argv)
+    return flush()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
