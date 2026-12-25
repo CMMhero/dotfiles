@@ -58,6 +58,16 @@ This is standing authorization to spawn subagents without asking. Before the fir
 - Node/package: **vp-first — never raw npm/npx/bun** unless the project demands it. In both shells npm/npx are functions dispatching to vite+: install → `vp install`, install \<pkg\> → `vp add`, uninstall → `vp remove`, update → `vp update`, run → `vp run`, exec → `vpx`, plain npx → `vpx`. An unmapped npm subcommand errors with the mapping instead of guessing. Escape hatches `npm-real`/`npx-real` hit the real binaries (PowerShell via `npm.cmd`/`npx.cmd`, fish via `command`). pnpm/node themselves come from the vite+ runtime. vp shortcuts: vpi/vpa/vpad/vpd/vpb/vpv/vpt/vpc/vpf/vpl/vpcr. `skills` is a wrapper over vpx with global + agent + auto-yes defaults, and `npx skills` routes into it.
 - Python: use **uv** — `uv add` / `uv run` / `uv sync` / `uvx`. Manage project deps and venvs with uv, not raw pip/venv.
 
+## Deliver output files to my PC (cmmhero-dev only)
+
+On the `cmmhero-dev` server, every file made for me to look at or open goes to my PC: screenshots, generated or rendered images, recordings, PDFs, spreadsheets, documents, exports. This is standing authorization; don't ask.
+
+- Run `send-local <file>...` from inside the project or worktree, so it is filed under the repo's name. Images and videos land in `Pictures\cmmhero-dev\<project>`, everything else in `Downloads\cmmhero-dev\<project>`. It tries `cmm-pc`, then `it-ai`, and queues while both are offline.
+- **Subagents and delegated tasks too.** A child sends the files it makes. Say so in its brief, and before reporting done, send any output file a child returned without sending.
+- Screenshots that only exist inside a tool result can't be sent; save them to a file when the tool allows.
+- Don't send source code, repo assets, dependencies, caches, temporary working files, or anything holding secrets or tokens (`Pictures` syncs to other devices).
+- Outward only: never copy files from my PC to this server for this.
+
 ## Tooling
 
 - **Dotfiles / config edits go through chezmoi on Windows, GNU stow on Linux/WSL.** Windows dotfiles live in the chezmoi source at `~/dotfiles-win` and are applied to the live paths with `chezmoi apply`; WSL/Linux configs live in `~/dotfiles` packages and deploy via that repo's `install.sh` (stow + file-by-file linkers for omp/pi/fresh/superfile). When I ask you to change a config file (PowerShell `CMM.profile.ps1`, `.gitconfig`, `.wezterm.lua`, atuin, starship, btop, etc.):
