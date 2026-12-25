@@ -1,0 +1,11 @@
+[Unit]
+Description=CLIProxyAPI (localhost)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/.local/share/cliproxyapi
+ExecStart=%h/.local/share/cliproxyapi/cli-proxy-api --config %h/.config/cliproxyapi/config.yaml
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

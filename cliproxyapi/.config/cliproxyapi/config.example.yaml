@@ -1,0 +1,42 @@
+config-version: 8
+server:
+  host: "127.0.0.1"
+  port: 8317
+management:
+  allow-remote: true
+  secret-key: "__MANAGEMENT_KEY__"
+  disable-control-panel: false
+access:
+  api-keys:
+    - "__CLIENT_KEY__"
+oauth:
+  auth-dir: "__AUTH_DIR__"
+  excluded-models:
+    claude:
+      - "claude-haiku-4-5-20251001"
+      - "claude-sonnet-4-5-20250929"
+      - "claude-sonnet-4-6"
+      - "claude-opus-4-6"
+      - "claude-opus-4-7"
+      - "claude-opus-4-8"
+      - "claude-opus-5"
+      - "claude-sonnet-5"
+      - "claude-fable-5"
+      - "claude-fable-5-1"
+      - "claude-fable-5-2"
+      - "claude-opus-5-5"
+      - "claude-sonnet-5-5"
+      - "claude-haiku-5-5"
+      - "claude-opus-4-5-20251101"
+      - "claude-opus-4-1-20250805"
+      - "claude-opus-4-20250514"
+      - "claude-sonnet-4-20250514"
+      - "claude-3-7-sonnet-20250219"
+      - "claude-3-5-haiku-20241022"
+upstream:
+  claude:
+    disable-claude-cloak-mode: true
+routing:
+  strategy: "fill-first"
+  session-affinity: true
+  session-affinity-ttl: "1h"

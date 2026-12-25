@@ -269,6 +269,42 @@ ln -s "$PWD"/send-local/.config/systemd/user/send-local.{service,timer} ~/.confi
 systemctl --user daemon-reload && systemctl --user enable --now send-local.timer
 ```
 
+## cliproxyapi (Claude accounts behind one localhost proxy)
+
+[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) serves several Claude logins on `127.0.0.1:8317`, and T3 Code uses it as a second Claude provider. Anthropic's terms don't allow routing subscription logins through third-party tools, so only connect accounts you can afford to lose.
+
+```sh
+~/dotfiles/cliproxyapi/setup.sh
+```
+
+The script installs the pinned release, writes `~/.config/cliproxyapi/config.yaml` with fresh keys if there is none, links the user service and creates `~/.claude-proxy`. Keys and logins stay outside the repo. Later panel changes don't flow back to `config.example.yaml`.
+
+**Log in**, once per account. Open the printed URL in a private window, then paste the failed `localhost:54545` address back:
+
+```sh
+~/.local/share/cliproxyapi/cli-proxy-api --config ~/.config/cliproxyapi/config.yaml --claude-login --no-browser
+```
+
+**T3 Code**, Settings, Providers, add a Claude provider:
+
+| Field | Value |
+| --- | --- |
+| Display name | `Claude Proxy` |
+| CLAUDE_CONFIG_DIR path | `~/.claude-proxy` |
+| Env `ANTHROPIC_BASE_URL` | `http://127.0.0.1:8317` |
+| Env `ANTHROPIC_AUTH_TOKEN` (sensitive) | the `sk-local-` key in `config.yaml` |
+
+For usage limits, add a `cliproxy` usage limit source with URL `http://127.0.0.1:8317` and the key in `~/.config/cliproxyapi/management-key`.
+
+**Web panel over Tailscale** (`/management.html`, same management key):
+
+```sh
+sudo tailscale serve --bg --https=8443 http://127.0.0.1:8317
+sudo tailscale serve --bg --tcp=8318 tcp://127.0.0.1:8317   # by IP, for devices without MagicDNS
+```
+
+**Account priority and weight** are saved in each login file under `~/.config/cliproxyapi/auth/`, so set them in the panel after logging in. Weights apply only with the `weighted-round-robin` strategy. A Team premium seat has 5x the session limit of a standard seat.
+
 ## Uninstall / Reset to Default
 
 `uninstall.sh` reverses everything `install.sh` did, in the reverse of the order
