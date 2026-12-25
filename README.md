@@ -249,6 +249,25 @@ behind every other brew command; `upd brew` does it explicitly instead.
 
 ---
 
+## send-local (cmmhero-dev only)
+
+Pushes files from the dev server to the first online PC (`cmm-pc`, then `it-ai`) over Tailscale. Outward only. Images and videos land in `Pictures\cmmhero-dev\<project>`, everything else in `Downloads\cmmhero-dev\<project>`. Files stay queued in `~/.local/share/send-local` until the PC's copy matches by checksum.
+
+```sh
+send-local report.pdf screenshot.png
+send-local --list    # still queued
+```
+
+Not part of `install.sh`. Link it by hand, then start the retry timer:
+
+```sh
+cd ~/dotfiles
+mkdir -p ~/.local/bin ~/.config/systemd/user
+ln -s "$PWD"/send-local/.local/bin/send-local ~/.local/bin/
+ln -s "$PWD"/send-local/.config/systemd/user/send-local.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now send-local.timer
+```
+
 ## Uninstall / Reset to Default
 
 `uninstall.sh` reverses everything `install.sh` did, in the reverse of the order

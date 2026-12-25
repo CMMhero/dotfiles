@@ -1,0 +1,6 @@
+[Unit]
+Description=Deliver queued files to an online PC
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/send-local --flush
