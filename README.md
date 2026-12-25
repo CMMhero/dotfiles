@@ -256,6 +256,7 @@ Pushes files from the dev server to the first online PC (`cmm-pc`, then `it-ai`)
 ```sh
 send-local report.pdf screenshot.png
 send-local --list    # still queued
+send-local --project NAME old.png   # file it under NAME instead of the current repo
 ```
 
 Not part of `install.sh`. Link it by hand, then start the retry timer:
