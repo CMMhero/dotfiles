@@ -158,3 +158,9 @@ set -gx ATUIN_NOBIND "true"
 
 # tealdeer (binary ships as `tldr`); read pages + completions from here.
 set -gx TEALDEER_CONFIG_DIR "$HOME/.config/tealdeer"
+
+# ---------- antigravity (agy) ----------
+# Headless Linux sessions outside SSH (e.g. Herdr panes, systemd services) have
+# a locked GNOME Keyring collection, so agy fails to read the OAuth token saved
+# over SSH. Force file-based token storage everywhere so auth is consistent.
+set -gx AGY_CLI_FORCE_FILE_TOKEN_STORAGE true
