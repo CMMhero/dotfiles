@@ -51,6 +51,15 @@ for f in CLAUDE.md settings.json skills hooks plugins; do
   fi
 done
 
+# Transcripts go in the main folder too: atuin and the usage dashboard only read
+# ~/.claude, so sessions run through the proxy would otherwise never be counted.
+if [ ! -e "$HOME/.claude-proxy/projects" ] && [ ! -L "$HOME/.claude-proxy/projects" ]; then
+  mkdir -p "$HOME/.claude/projects"
+  ln -s "$HOME/.claude/projects" "$HOME/.claude-proxy/projects"
+elif [ ! -L "$HOME/.claude-proxy/projects" ]; then
+  echo "warning: ~/.claude-proxy/projects is its own folder; move its files into ~/.claude/projects and link it" >&2
+fi
+
 mkdir -p "$HOME/.config/systemd/user"
 ln -sfn "$HERE/.config/systemd/user/cliproxyapi.service" "$HOME/.config/systemd/user/cliproxyapi.service"
 if [ -z "${NO_SERVICE:-}" ]; then

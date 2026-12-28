@@ -277,7 +277,7 @@ systemctl --user daemon-reload && systemctl --user enable --now send-local.timer
 ~/dotfiles/cliproxyapi/setup.sh
 ```
 
-The script installs the pinned release, writes `~/.config/cliproxyapi/config.yaml` with fresh keys if there is none, links the user service and creates `~/.claude-proxy`. Keys and logins stay outside the repo. Later panel changes don't flow back to `config.example.yaml`.
+The script installs the pinned release, writes `~/.config/cliproxyapi/config.yaml` with fresh keys if there is none, links the user service and creates `~/.claude-proxy`, with `projects` linked to `~/.claude/projects` so atuin and the usage dashboard see proxy sessions. Keys and logins stay outside the repo. Later panel changes don't flow back to `config.example.yaml`.
 
 **Log in**, once per account. Open the printed URL in a private window, then paste the failed `localhost:54545` address back:
 
@@ -295,6 +295,8 @@ The script installs the pinned release, writes `~/.config/cliproxyapi/config.yam
 | Env `ANTHROPIC_AUTH_TOKEN` (sensitive) | the `sk-local-` key in `config.yaml` |
 
 For usage limits, add a `cliproxy` usage limit source with URL `http://127.0.0.1:8317` and the key in `~/.config/cliproxyapi/management-key`.
+
+**Another machine** uses this proxy instead of running its own: give it its own key under `access.api-keys` in `config.yaml`, link `~/.claude-proxy` as `setup.sh` does, and add the same T3 provider with `ANTHROPIC_BASE_URL=http://100.103.56.12:8318`.
 
 **Web panel over Tailscale** (`/management.html`, same management key):
 
