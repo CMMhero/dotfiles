@@ -253,6 +253,8 @@ behind every other brew command; `upd brew` does it explicitly instead.
 
 Pushes files from the dev server to the first online PC (`cmm-pc`, then `it-ai`) over Tailscale. Outward only. Images and videos land in `Pictures\cmmhero-dev\<project>`, everything else in `Downloads\cmmhero-dev\<project>`. Files stay queued in `~/.local/share/send-local` until the PC's copy matches by checksum.
 
+Inside WSL (`it-ai`), `send-local` copies straight into the Windows side's Pictures and Downloads, under the hostname, with no network. Syncthing carries those two folders to the other devices. Native Windows agents use `~/.local/bin/send-local.ps1` from dotfiles-win.
+
 ```sh
 send-local report.pdf screenshot.png
 send-local --list    # still queued

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Push files from this server to the first online PC. Outward only.
+"""Push files from this machine to my PC. Outward only.
 
 send-local [--project NAME] FILE...   queue the files, then try to deliver
 send-local --flush   deliver whatever is queued
@@ -7,6 +7,8 @@ send-local --list    show the queue
 
 Images and videos land in Pictures/<dev host>/<project>, everything else in
 Downloads/<dev host>/<project>. Queued files stay until the PC's copy is verified.
+Inside WSL the PC is the Windows side of the same machine, so files are copied
+straight into its folders, with no network involved.
 """
 
 import base64
@@ -153,12 +155,71 @@ def deliver(host, folder, items):
     return left
 
 
+def is_wsl():
+    try:
+        return "microsoft" in Path("/proc/sys/kernel/osrelease").read_text().lower()
+    except OSError:
+        return False
+
+
+def windows_folders():
+    """This PC's real Pictures and Downloads folders, as WSL paths.
+
+    Asked from Windows once and remembered: interop is not available to every
+    service, and the folders do not move.
+    """
+    cache = ROOT / "folders.json"
+    if cache.is_file():
+        return {kind: Path(path) for kind, path in json.loads(cache.read_text()).items()}
+    query = (
+        "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+        "[Environment]::GetFolderPath('MyPictures');"
+        "(New-Object -ComObject Shell.Application).Namespace('shell:Downloads').Self.Path"
+    )
+    powershell_exe = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+    out = subprocess.run(
+        [powershell_exe, "-NoProfile", "-Command", query], check=True, capture_output=True, text=True, timeout=60
+    ).stdout.split("\n")
+    pictures, downloads = [
+        subprocess.run(["wslpath", "-u", line.strip()], check=True, capture_output=True, text=True).stdout.strip()
+        for line in out if line.strip()
+    ][-2:]
+    folders = {"Pictures": pictures, "Downloads": downloads}
+    cache.write_text(json.dumps(folders))
+    return {kind: Path(path) for kind, path in folders.items()}
+
+
+def copy_local(items):
+    """Deliver into this PC's own folders. Returns how many files are still queued."""
+    folders = windows_folders()
+    left = 0
+    for item in items:
+        kind, name = item.relative_to(QUEUE).parts[:2]
+        dest = folders[kind] / SOURCE / name / item.name
+        part = dest.with_name(f".syncthing.{item.name}.tmp")
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(item, part)
+            if sha256(part) != sha256(item):
+                raise OSError("checksum mismatch")
+            part.replace(dest)
+        except OSError as e:
+            left += 1
+            print(f"send-local: {item.name} stays queued: {e}", file=sys.stderr)
+            continue
+        item.unlink()
+        print(f"saved to {dest}")
+    return left
+
+
 def flush():
     with open(ROOT / "lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         items = queued()
         if not items:
             return 0
+        if is_wsl():
+            return 1 if copy_local(items) else 0
         host, folders = pick_host()
         if not host:
             print(f"no PC online, {len(items)} file(s) stay queued")
