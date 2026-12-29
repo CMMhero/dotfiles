@@ -68,6 +68,14 @@ On the `cmmhero-dev` server, every file made for me to look at or open goes to m
 - Don't send source code, repo assets, dependencies, caches, temporary working files, or anything holding secrets or tokens (`Pictures` syncs to other devices).
 - Outward only: never copy files from my PC to this server for this.
 
+## Deliver output files to my PC (it-ai)
+
+On `it-ai`, every file made for me to look at or open also goes to Pictures or Downloads: screenshots, generated or rendered images, recordings, PDFs, spreadsheets, documents, exports. This is standing authorization; don't ask.
+
+- From inside the project or worktree, run `send-local <file>...` in WSL, or `pwsh -NoProfile -File "$HOME/.local/bin/send-local.ps1" <file>...` on Windows, so it is filed under the repo's name. Images and videos land in `Pictures\NB-IT-AI1\<project>`, everything else in `Downloads\NB-IT-AI1\<project>`. Syncthing carries both to my other devices.
+- Subagents and delegated tasks too: say so in their brief.
+- Don't send source code, repo assets, dependencies, caches, temporary working files, or anything holding secrets or tokens.
+
 ## Tooling
 
 - **Dotfiles / config edits go through chezmoi on Windows, GNU stow on Linux/WSL.** Windows dotfiles live in the chezmoi source at `~/dotfiles-win` and are applied to the live paths with `chezmoi apply`; WSL/Linux configs live in `~/dotfiles` packages and deploy via that repo's `install.sh` (stow + file-by-file linkers for omp/pi/fresh/superfile). When I ask you to change a config file (PowerShell `CMM.profile.ps1`, `.gitconfig`, `.wezterm.lua`, atuin, starship, btop, etc.):
@@ -97,6 +105,7 @@ On the `cmmhero-dev` server, every file made for me to look at or open goes to m
 
 - **WSL (Ubuntu, user cmmhero, home /home/cmmhero)** is the Linux half of this box. Its shell is **fish** (set by the WSL repo's install.sh via chsh), not nushell. `.wslconfig` keeps the distro and the VM alive (`instanceIdleTimeout=-1`, `vmIdleTimeout=-1`), forwards localhost so sshd is reachable at 127.0.0.1:2222, and enables sparseVhd + autoProxy.
 - **SSH aliases** (`~/.ssh/config`, chezmoi-managed from `dot_ssh/config` in the source repo; keys committed plaintext by design): `linux` = WSL over 127.0.0.1:2222 (user cmmhero, id_ed25519), `main` / `cmmhero-main` = tailnet 100.82.249.45 (user ubuntu, cmmhero-main.key), `dev` / `cmmhero-dev` = tailnet 100.103.56.12 (user ubuntu, cmmhero-dev.key — the dev VPS), `space-pp` / `space` = tailnet 100.103.153.3 (user it, space key). `main-public` and `dev-public` keep the old public IPs for when Tailscale is down. The old `vps` alias is dead (domain stopped resolving).
+- **Spread heavy work over my machines** (standing permission for agents): check what is online and least loaded with `tailscale status` and `ssh <host> uptime`. Long-running work (agents, watchers, scheduled jobs) goes on the servers that are always on: `cmmhero-dev` and `cmmhero-main` (2 cores arm64 each). Short heavy work (builds, tests, renders, browser checks) goes on the PCs `cmm-pc-wsl` (12 cores x86_64) and `it-ai-wsl`; they are not on 24/7, so never keep the only copy of work or a lasting service there, and be ready to start the job over elsewhere. Never run builds or tests on `space` or `automation-pp` to save time: they run live company systems (a project's own deploy script may). One Claude proxy on `cmmhero-dev` (tailnet port 8318) serves all of them, one key per machine; do not copy the Claude login to another machine.
 - **Zed remote servers** (`ssh_connections` in chezmoi-managed Zed settings): `wsl` (host linux), `main`, `dev vps` (host dev) — user/port/key all inherit from the SSH aliases above. Host-only entries on purpose: they prompt for a folder in the Remote Projects dialog.
 - **Herdr remote** (`manage_ssh_config = true`) drives the `linux` machine over that same 127.0.0.1:2222 forward; the HERDR_ENV=1 and no-focus/background rules apply there exactly as locally.
 
