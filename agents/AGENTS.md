@@ -58,23 +58,19 @@ This is standing authorization to spawn subagents without asking. Before the fir
 - Node/package: **vp-first — never raw npm/npx/bun** unless the project demands it. In both shells npm/npx are functions dispatching to vite+: install → `vp install`, install \<pkg\> → `vp add`, uninstall → `vp remove`, update → `vp update`, run → `vp run`, exec → `vpx`, plain npx → `vpx`. An unmapped npm subcommand errors with the mapping instead of guessing. Escape hatches `npm-real`/`npx-real` hit the real binaries (PowerShell via `npm.cmd`/`npx.cmd`, fish via `command`). pnpm/node themselves come from the vite+ runtime. vp shortcuts: vpi/vpa/vpad/vpd/vpb/vpv/vpt/vpc/vpf/vpl/vpcr. `skills` is a wrapper over vpx with global + agent + auto-yes defaults, and `npx skills` routes into it.
 - Python: use **uv** — `uv add` / `uv run` / `uv sync` / `uvx`. Manage project deps and venvs with uv, not raw pip/venv.
 
-## Deliver output files to my PC (cmmhero-dev only)
+## Deliver output files to my PC
 
-On the `cmmhero-dev` server, every file made for me to look at or open goes to my PC: screenshots, generated or rendered images, recordings, PDFs, spreadsheets, documents, exports. This is standing authorization; don't ask.
+On `it-ai`, `cmm-pc` (Windows and WSL on both), `cmmhero-dev` and `cmmhero-main`, every file made for me to look at or open also goes to my Pictures or Downloads: screenshots, generated or rendered images, recordings, PDFs, spreadsheets, documents, exports. Local projects count too, not just work on the servers. This is standing authorization; don't ask.
 
-- Run `send-local <file>...` from inside the project or worktree, so it is filed under the repo's name. Images and videos land in `Pictures\cmmhero-dev\<project>`, everything else in `Downloads\cmmhero-dev\<project>`. It tries `cmm-pc`, then `it-ai`, and queues while both are offline.
+- Run it from inside the project or worktree, so the file is filed under the repo's name:
+  - WSL and servers: `send-local <file>...`
+  - Windows: `pwsh -NoProfile -File "$HOME/.local/bin/send-local.ps1" <file>...`
+- Images and videos land in `Pictures\<machine>\<project>`, everything else in `Downloads\<machine>\<project>`. `<machine>` is `NB-IT-AI1` (it-ai), `CMM-PC`, `cmmhero-dev` or `cmmhero-main`. WSL uses its PC's name.
+- The PCs copy straight into their own folders, and Syncthing carries those to my other devices. The servers send to `cmm-pc`, then `it-ai`, and queue while both are offline.
 - **Subagents and delegated tasks too.** A child sends the files it makes. Say so in its brief, and before reporting done, send any output file a child returned without sending.
 - Screenshots that only exist inside a tool result can't be sent; save them to a file when the tool allows.
 - Don't send source code, repo assets, dependencies, caches, temporary working files, or anything holding secrets or tokens (`Pictures` syncs to other devices).
-- Outward only: never copy files from my PC to this server for this.
-
-## Deliver output files to my PC (it-ai)
-
-On `it-ai`, every file made for me to look at or open also goes to Pictures or Downloads: screenshots, generated or rendered images, recordings, PDFs, spreadsheets, documents, exports. This is standing authorization; don't ask.
-
-- From inside the project or worktree, run `send-local <file>...` in WSL, or `pwsh -NoProfile -File "$HOME/.local/bin/send-local.ps1" <file>...` on Windows, so it is filed under the repo's name. Images and videos land in `Pictures\NB-IT-AI1\<project>`, everything else in `Downloads\NB-IT-AI1\<project>`. Syncthing carries both to my other devices.
-- Subagents and delegated tasks too: say so in their brief.
-- Don't send source code, repo assets, dependencies, caches, temporary working files, or anything holding secrets or tokens.
+- Outward only: never copy files from my PC to a server for this.
 
 ## Tooling
 

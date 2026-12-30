@@ -249,11 +249,17 @@ behind every other brew command; `upd brew` does it explicitly instead.
 
 ---
 
-## send-local (cmmhero-dev only)
+## send-local
 
-Pushes files from the dev server to the first online PC (`cmm-pc`, then `it-ai`) over Tailscale. Outward only. Images and videos land in `Pictures\cmmhero-dev\<project>`, everything else in `Downloads\cmmhero-dev\<project>`. Files stay queued in `~/.local/share/send-local` until the PC's copy matches by checksum.
+Puts files an agent made into my Pictures and Downloads. Images and videos land in `Pictures\<machine>\<project>`, everything else in `Downloads\<machine>\<project>`. Outward only. Files stay queued in `~/.local/share/send-local` until the PC's copy matches by checksum.
 
-Inside WSL (`it-ai`), `send-local` copies straight into the Windows side's Pictures and Downloads, under the hostname, with no network. Syncthing carries those two folders to the other devices. Native Windows agents use `~/.local/bin/send-local.ps1` from dotfiles-win.
+| Runs on | Folder | How it gets there |
+| --- | --- | --- |
+| `cmmhero-dev` | `cmmhero-dev` | SSH to the Windows side of `cmm-pc`, then `it-ai` |
+| `cmmhero-main` | `cmmhero-main` | Tailscale SSH to the WSL side of `cmm-pc`, then `it-ai`, which copies it across. Main holds no key for Windows. |
+| WSL on `cmm-pc`, `it-ai` | `CMM-PC`, `NB-IT-AI1` | Straight copy into the Windows folders |
+
+Both WSLs need `send-local` installed for main to deliver. Syncthing carries the two folders to the other devices. Native Windows agents use `~/.local/bin/send-local.ps1` from dotfiles-win.
 
 ```sh
 send-local report.pdf screenshot.png

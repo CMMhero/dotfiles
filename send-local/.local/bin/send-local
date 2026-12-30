@@ -5,10 +5,12 @@ send-local [--project NAME] FILE...   queue the files, then try to deliver
 send-local --flush   deliver whatever is queued
 send-local --list    show the queue
 
-Images and videos land in Pictures/<dev host>/<project>, everything else in
-Downloads/<dev host>/<project>. Queued files stay until the PC's copy is verified.
+Images and videos land in Pictures/<host>/<project>, everything else in
+Downloads/<host>/<project>. Queued files stay until the PC's copy is verified.
 Inside WSL the PC is the Windows side of the same machine, so files are copied
-straight into its folders, with no network involved.
+straight into its folders, under the Windows computer name, with no network.
+cmmhero-main has no key for Windows, so it hands files to the PC's WSL over
+Tailscale SSH, and send-local there (--receive) puts them in place.
 """
 
 import base64
@@ -25,10 +27,12 @@ import tempfile
 from pathlib import Path
 
 HOSTS = ["cmm-pc", "it-ai"]  # ssh aliases, in order of preference
+RELAYS = ["cmmhero@100.109.167.115", "cmmhero@100.93.93.84"]  # the same PCs' WSL, by tailnet IP
 ROOT = Path.home() / ".local/share/send-local"
 QUEUE = ROOT / "queue"
 MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".avif", ".heic", ".mp4", ".webm", ".mov"}
 SOURCE = socket.gethostname()
+USE_RELAY = SOURCE == "cmmhero-main"
 BATCH = 25  # files per scp call
 SSH = [
     "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
@@ -71,7 +75,7 @@ def enqueue(files, name=None):
         tmp = dest.with_name(f".{dest.name}.tmp")
         shutil.copyfile(src, tmp)
         tmp.replace(dest)
-        print(f"queued {kind}/{SOURCE}/{name}/{dest.name}")
+        print(f"queued {kind}/{name}/{dest.name}")
 
 
 def queued():
@@ -162,17 +166,19 @@ def is_wsl():
         return False
 
 
-def windows_folders():
-    """This PC's real Pictures and Downloads folders, as WSL paths.
+def windows_pc():
+    """This PC's Windows name, and its real Pictures and Downloads folders as WSL paths.
 
     Asked from Windows once and remembered: interop is not available to every
     service, and the folders do not move.
     """
     cache = ROOT / "folders.json"
     if cache.is_file():
-        return {kind: Path(path) for kind, path in json.loads(cache.read_text()).items()}
+        known = json.loads(cache.read_text())
+        if "Name" in known:
+            return known
     query = (
-        "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+        "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$env:COMPUTERNAME;"
         "[Environment]::GetFolderPath('MyPictures');"
         "(New-Object -ComObject Shell.Application).Namespace('shell:Downloads').Self.Path"
     )
@@ -180,35 +186,93 @@ def windows_folders():
     out = subprocess.run(
         [powershell_exe, "-NoProfile", "-Command", query], check=True, capture_output=True, text=True, timeout=60
     ).stdout.split("\n")
+    name, *paths = [line.strip() for line in out if line.strip()][-3:]
     pictures, downloads = [
-        subprocess.run(["wslpath", "-u", line.strip()], check=True, capture_output=True, text=True).stdout.strip()
-        for line in out if line.strip()
-    ][-2:]
-    folders = {"Pictures": pictures, "Downloads": downloads}
-    cache.write_text(json.dumps(folders))
-    return {kind: Path(path) for kind, path in folders.items()}
+        subprocess.run(["wslpath", "-u", path], check=True, capture_output=True, text=True).stdout.strip()
+        for path in paths
+    ]
+    known = {"Name": name, "Pictures": pictures, "Downloads": downloads}
+    cache.write_text(json.dumps(known))
+    return known
+
+
+def place(src, digest, dest):
+    """Copy src to dest, giving it its real name only once the checksum matches."""
+    part = dest.with_name(f".syncthing.{dest.name}.tmp")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, part)
+    if sha256(part) != digest:
+        raise OSError("checksum mismatch")
+    part.replace(dest)
 
 
 def copy_local(items):
     """Deliver into this PC's own folders. Returns how many files are still queued."""
-    folders = windows_folders()
+    pc = windows_pc()
     left = 0
     for item in items:
         kind, name = item.relative_to(QUEUE).parts[:2]
-        dest = folders[kind] / SOURCE / name / item.name
-        part = dest.with_name(f".syncthing.{item.name}.tmp")
+        dest = Path(pc[kind]) / pc["Name"] / name / item.name
         try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(item, part)
-            if sha256(part) != sha256(item):
-                raise OSError("checksum mismatch")
-            part.replace(dest)
+            place(item, sha256(item), dest)
         except OSError as e:
             left += 1
             print(f"send-local: {item.name} stays queued: {e}", file=sys.stderr)
             continue
         item.unlink()
         print(f"saved to {dest}")
+    return left
+
+
+def receive():
+    """WSL end of a relay: a JSON header line on stdin, then the file's bytes."""
+    head = json.loads(sys.stdin.buffer.readline())
+    if head["kind"] not in ("Pictures", "Downloads"):
+        sys.exit("send-local: bad kind")
+    dest = Path(windows_pc()[head["kind"]]).joinpath(*(safe(head[k]) for k in ("source", "project", "name")))
+    with tempfile.NamedTemporaryFile(dir=ROOT) as tmp:
+        shutil.copyfileobj(sys.stdin.buffer, tmp)
+        tmp.flush()
+        place(tmp.name, head["hash"], dest)
+    print(dest)
+    return 0
+
+
+def relay(items):
+    """Deliver through a PC's WSL. Returns how many files are still queued."""
+    for host in RELAYS:
+        try:
+            online = subprocess.run(
+                ["ssh", "-n", *SSH, host, "test -x ~/.local/bin/send-local"], capture_output=True, timeout=30
+            ).returncode == 0
+        except subprocess.TimeoutExpired:
+            online = False
+        if online:
+            break
+    else:
+        print(f"no PC online, {len(items)} file(s) stay queued")
+        return 0
+    left = 0
+    for item in items:
+        kind, name = item.relative_to(QUEUE).parts[:2]
+        head = {"kind": kind, "source": SOURCE, "project": name, "name": item.name, "hash": sha256(item)}
+        try:
+            with tempfile.TemporaryFile(dir=ROOT) as body, open(item, "rb") as f:
+                body.write(json.dumps(head).encode() + b"\n")
+                shutil.copyfileobj(f, body)
+                body.seek(0)
+                r = subprocess.run(
+                    ["ssh", *SSH, host, "~/.local/bin/send-local --receive"],
+                    stdin=body, capture_output=True, text=True, errors="replace", timeout=3600,
+                )
+            if r.returncode:
+                raise OSError(r.stderr.strip().splitlines()[-1:] or r.returncode)
+        except (OSError, subprocess.SubprocessError) as e:
+            left += 1
+            print(f"send-local: {item.name} stays queued: {e}", file=sys.stderr)
+            continue
+        item.unlink()
+        print(f"sent to {host}: {r.stdout.strip()}")
     return left
 
 
@@ -220,6 +284,8 @@ def flush():
             return 0
         if is_wsl():
             return 1 if copy_local(items) else 0
+        if USE_RELAY:
+            return 1 if relay(items) else 0
         host, folders = pick_host()
         if not host:
             print(f"no PC online, {len(items)} file(s) stay queued")
@@ -245,6 +311,8 @@ def main(argv):
         print(__doc__)
         return 0
     QUEUE.mkdir(parents=True, exist_ok=True)
+    if argv[0] == "--receive":
+        return receive()
     if argv[0] == "--list":
         for item in queued():
             print(item.relative_to(QUEUE))
